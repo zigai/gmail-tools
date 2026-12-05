@@ -32,7 +32,8 @@ changelog:
   use: git
   sort: asc
   abbrev: 0
-  format: '{{ .Message }} ([`{{ printf "%.7s" .SHA }}`](https://github.com/zigai/gmail-tools/commit/{{ .SHA }}))'
+  # Insert a zero-width space after @ so commit subjects do not trigger GitHub @mentions.
+  format: '{{ replace .Message "@" "@\u200b" }} ([`{{ printf "%.7s" .SHA }}`](https://github.com/zigai/gmail-tools/commit/{{ .SHA }}))'
   groups:
     - title: Breaking Changes
       regexp: '^[a-z]+(\([^)]+\))?!:'
