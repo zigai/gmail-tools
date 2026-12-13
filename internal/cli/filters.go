@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"fmt"
+	"io"
 	"slices"
 	"strconv"
 	"sync"
@@ -131,6 +133,7 @@ func countFilterMatches(
 ) ([]filterUsage, error) {
 	usage := make([]filterUsage, len(list))
 	errs := make([]error, len(list))
+	stderrs := make([]bytes.Buffer, len(list))
 	slots := make(chan struct{}, auditConcurrency)
 
 	var wg sync.WaitGroup
@@ -145,11 +148,16 @@ func countFilterMatches(
 			Exact:   true,
 		}
 
+		callClient := client
+		if client.Runner.Streams.Stderr != nil {
+			callClient.Runner.Streams.Stderr = &stderrs[i]
+		}
+
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
 
-			count, err := client.Count(ctx, query+" newer_than:"+window)
+			count, err := callClient.Count(ctx, query+" newer_than:"+window)
 			if err != nil {
 				errs[i] = fmt.Errorf("filter %s: %w", filter.ID, err)
 
@@ -162,6 +170,10 @@ func countFilterMatches(
 
 	wg.Wait()
 
+	if err := flushStderr(client.Runner.Streams.Stderr, stderrs); err != nil {
+		return nil, err
+	}
+
 	for _, err := range errs {
 		if err != nil {
 			return nil, err
@@ -173,6 +185,24 @@ func countFilterMatches(
 	})
 
 	return usage, nil
+}
+
+func flushStderr(dst io.Writer, bufs []bytes.Buffer) error {
+	if dst == nil {
+		return nil
+	}
+
+	for i := range bufs {
+		if bufs[i].Len() == 0 {
+			continue
+		}
+
+		if _, err := bufs[i].WriteTo(dst); err != nil {
+			return fmt.Errorf("write stderr: %w", err)
+		}
+	}
+
+	return nil
 }
 
 func newFiltersSuggestCommand(env environment) *cobra.Command {

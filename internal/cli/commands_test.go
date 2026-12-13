@@ -138,6 +138,27 @@ func TestSearchWithAccountReadsOnlyThatAccount(t *testing.T) {
 	}
 }
 
+func TestSearchFailsWithoutAccounts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	gog := testutil.NewFakeBinary(t)
+	env := environment{configPath: path, gogBinary: gog.Path, gmailctl: gog.Path}
+
+	for _, args := range [][]string{{"search", "invoice"}, {"search", "--json", "invoice"}} {
+		stdout, _, err := executeWithEnv(env, args...)
+		if !errors.Is(err, errNoAccounts) {
+			t.Fatalf("%q: execute error = %v, want errNoAccounts (stdout=%q)", args, err, stdout)
+		}
+	}
+
+	if calls := gog.Calls(t); len(calls) != 0 {
+		t.Fatalf("gog ran with %q", calls)
+	}
+}
+
 func TestAccountsShowsInboxCountsAndFailures(t *testing.T) {
 	gog := testutil.NewFakeBinary(
 		t,
@@ -250,6 +271,28 @@ func TestFiltersAuditUnusedShowsOnlyZeroMatches(t *testing.T) {
 	lines := outputLines(stdout)
 	if len(lines) != 2 || fields(lines[1]) != "0 label Old subject:(gone)" {
 		t.Fatalf("stdout = %q", stdout)
+	}
+}
+
+func TestFiltersAuditFailsWhenGogOmitsCount(t *testing.T) {
+	gog := testutil.NewFakeBinary(
+		t,
+		testutil.Response{Pattern: " filters list ", Stdout: `{"filters": [
+			{"id": "dead", "criteria": {"subject": "gone"}, "action": {"addLabelIds": ["Label_1"]}}
+		]}`},
+		testutil.Response{Pattern: " labels list ", Stdout: `{"labels": []}`},
+		testutil.Response{Pattern: "subject:(gone)", Stdout: `{}`},
+	)
+
+	for _, args := range [][]string{{"filters", "audit"}, {"filters", "audit", "--unused"}} {
+		stdout, _, err := executeWithEnv(testEnv(t, gog, gog), args...)
+		if err == nil {
+			t.Fatalf(
+				"%q: execute error = nil, want error when gog omits count (stdout=%q)",
+				args,
+				stdout,
+			)
+		}
 	}
 }
 

@@ -4,6 +4,7 @@ package gmail
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -11,6 +12,8 @@ import (
 )
 
 const maxPageSize = 500
+
+var errMissingCount = errors.New("gog output missing totalMatches and totalMatchesAtLeast")
 
 type Message struct {
 	ID       string            `json:"id"`
@@ -147,7 +150,7 @@ func (c Client) Count(ctx context.Context, query string) (Count, error) {
 	case result.AtLeast != nil:
 		return Count{Total: *result.AtLeast, Exact: false}, nil
 	default:
-		return Count{Total: 0, Exact: true}, nil
+		return Count{}, fmt.Errorf("count %q: %w", query, errMissingCount)
 	}
 }
 

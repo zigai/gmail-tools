@@ -13,7 +13,10 @@ import (
 	"github.com/zigai/gmail-tools/internal/gog"
 )
 
-var errMissingAccountValue = errors.New("--account needs a value")
+var (
+	errMissingAccountValue = errors.New("--account needs a value")
+	errNoAccounts          = errors.New("no accounts configured")
+)
 
 func newAccountsCommand(env environment) *cobra.Command {
 	return &cobra.Command{
@@ -85,6 +88,10 @@ func selectedAccounts(env environment, name string) ([]config.Account, error) {
 	cfg, err := loadConfig(env)
 	if err != nil {
 		return nil, err
+	}
+
+	if len(cfg.Accounts) == 0 {
+		return nil, fmt.Errorf("select accounts: %w (%s)", errNoAccounts, env.configPath)
 	}
 
 	accounts := make([]config.Account, 0, len(cfg.Accounts))

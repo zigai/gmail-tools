@@ -81,3 +81,27 @@ func TestCountReportsLowerBounds(t *testing.T) {
 		t.Fatalf("Count() = %+v, want a lower bound of 500", count)
 	}
 }
+
+func TestCountAcceptsExactZero(t *testing.T) {
+	fake := testutil.NewFakeBinary(t, testutil.Response{Stdout: `{"totalMatches": 0}`})
+
+	count, err := newClient(fake).Count(t.Context(), "from:a@example.com")
+	if err != nil {
+		t.Fatalf("Count() error = %v", err)
+	}
+
+	if count != (gmail.Count{Total: 0, Exact: true}) {
+		t.Fatalf("Count() = %+v, want exact zero", count)
+	}
+}
+
+func TestCountRejectsMissingFields(t *testing.T) {
+	for _, payload := range []string{`{}`, `{"totalMatches": null}`, `null`} {
+		fake := testutil.NewFakeBinary(t, testutil.Response{Stdout: payload})
+
+		count, err := newClient(fake).Count(t.Context(), "from:a@example.com")
+		if err == nil {
+			t.Fatalf("payload %s: Count() = %+v, want error when gog omits count", payload, count)
+		}
+	}
+}

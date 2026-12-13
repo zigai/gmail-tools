@@ -101,11 +101,9 @@ func Suggest(counts []senders.Sender) string {
 	var b strings.Builder
 
 	for _, sender := range counts {
-		criterion, label := "from: "+jsonnetString(sender.Address), senderLabel(sender.Address)
-		if sender.ListID != "" {
-			id := listID(sender.ListID)
-			name, _, _ := strings.Cut(id, ".")
-			criterion, label = "list: "+jsonnetString(id), "Lists/"+name
+		criterion, label, ok := suggestRule(sender)
+		if !ok {
+			continue
 		}
 
 		fmt.Fprintf(&b, "// %d messages, %d unread\n", sender.Messages, sender.Unread)
@@ -114,6 +112,24 @@ func Suggest(counts []senders.Sender) string {
 	}
 
 	return b.String()
+}
+
+func suggestRule(sender senders.Sender) (string, string, bool) {
+	if id := listID(sender.ListID); id != "" {
+		name, _, _ := strings.Cut(id, ".")
+		if name == "" {
+			name = id
+		}
+
+		return "list: " + jsonnetString(id), "Lists/" + name, true
+	}
+
+	address := strings.TrimSpace(sender.Address)
+	if address == "" {
+		return "", "", false
+	}
+
+	return "from: " + jsonnetString(address), senderLabel(address), true
 }
 
 func jsonnetString(value string) string {
@@ -131,7 +147,7 @@ func labelName(id string, labelNames map[string]string) string {
 func listID(header string) string {
 	if start := strings.LastIndex(header, "<"); start >= 0 {
 		if end := strings.Index(header[start:], ">"); end > 0 {
-			return header[start+1 : start+end]
+			return strings.TrimSpace(header[start+1 : start+end])
 		}
 	}
 
@@ -148,5 +164,10 @@ func senderLabel(address string) string {
 		domain = domain[:dot]
 	}
 
-	return "Senders/" + domain[strings.LastIndex(domain, ".")+1:]
+	label := domain[strings.LastIndex(domain, ".")+1:]
+	if label == "" {
+		return "Senders/" + address
+	}
+
+	return "Senders/" + label
 }
